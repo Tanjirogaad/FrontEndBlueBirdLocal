@@ -80,7 +80,7 @@ export default function Profile() {
             {activeTab === "rules" && <CompanyRules />}
             {activeTab === "Drivers" && <Drivers />}
             {activeTab === "Companies" && <Companies />}
-            {activeTab === "RegisterDays" && <RegisterDays />}
+            {activeTab === "RegisterDays" && employee && <RegisterDays role={employee.role} />}
             {employee?.role === "admin" && activeTab === "Employees" && (
               <Employees employees={employee.data || []} />
             )}

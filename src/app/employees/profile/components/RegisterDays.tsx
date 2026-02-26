@@ -1,7 +1,8 @@
+// app/(or pages)/companies/page.tsx  أو أي مسار تستخدمه
 "use client";
 
 import axios from "axios";
-import { useState, useMemo, useEffect, useRef } from "react";
+import { useState, useMemo, useEffect } from "react";
 import {
   FaBuilding,
   FaChevronDown,
@@ -9,7 +10,7 @@ import {
   FaToggleOff,
 } from "react-icons/fa";
 
-// تعريف الأنواع
+// تعريف الواجهات (Types)
 interface Action {
   type: "extra" | "deduction" | "advance" | "cover";
   reason?: string;
@@ -34,7 +35,7 @@ interface Company {
   _id: string;
   Name: string;
   NameEN?: string;
-  isActive: boolean; // تأتي من قاعدة البيانات
+  isActive: boolean;
 }
 
 type PopupData =
@@ -48,7 +49,7 @@ type PopupData =
       amount?: string;
     };
 
-// دوال مساعدة خالصة
+// دوال مساعدة
 const calculateDayValue = (day: DayData): number => {
   let total = 0;
   if (day.checkin) total += 0.5;
@@ -101,7 +102,7 @@ const getActionIcon = (type: Action["type"]): string => {
   }
 };
 
-// مكون تسجيل شركة واحدة
+// ===== CompanyRegister component (نفس اللي عندك بدون تغيير جوه) =====
 function CompanyRegister({
   companyName,
   month,
@@ -128,8 +129,10 @@ function CompanyRegister({
   const [newDriverName, setNewDriverName] = useState("");
   const [newDriverLine, setNewDriverLine] = useState("");
   const [popup, setPopup] = useState<PopupData>(null);
-
-  const driverIdCounter = useRef(0);
+  const driverIdCounter = (function () {
+    let c = 0;
+    return { next: () => c++ };
+  })();
 
   const createDefaultDaysData = (): DayData[] =>
     Array.from({ length: daysInMonth }, () => ({
@@ -143,12 +146,12 @@ function CompanyRegister({
     if (disabled) return;
     if (!newDriverName.trim() || !newDriverLine.trim()) return;
     const newDriver: Driver = {
-      id: driverIdCounter.current++,
+      id: driverIdCounter.next(),
       name: newDriverName,
       line: newDriverLine,
       daysData: createDefaultDaysData(),
     };
-    setDrivers([...drivers, newDriver]);
+    setDrivers((prev) => [...prev, newDriver]);
     setNewDriverName("");
     setNewDriverLine("");
   };
@@ -159,17 +162,18 @@ function CompanyRegister({
     type: "checkin" | "checkout",
   ) => {
     if (disabled) return;
-    setDrivers((prev) => {
-      const updatedDrivers = prev.map((driver, idx) => {
-        if (idx !== driverIndex) return driver;
-        const updatedDays = driver.daysData.map((day, dIdx) => {
-          if (dIdx !== dayIndex) return day;
-          return { ...day, [type]: !day[type] };
-        });
-        return { ...driver, daysData: updatedDays };
-      });
-      return updatedDrivers;
-    });
+    setDrivers((prev) =>
+      prev.map((driver, idx) =>
+        idx !== driverIndex
+          ? driver
+          : {
+              ...driver,
+              daysData: driver.daysData.map((day, dIdx) =>
+                dIdx !== dayIndex ? day : { ...day, [type]: !day[type] },
+              ),
+            },
+      ),
+    );
   };
 
   const openPopup = (
@@ -183,7 +187,7 @@ function CompanyRegister({
         driverIndex,
         dayIndex,
         type: "note",
-        noteText: drivers[driverIndex].daysData[dayIndex].note || "",
+        noteText: drivers[driverIndex]?.daysData[dayIndex]?.note || "",
       });
       return;
     }
@@ -200,40 +204,50 @@ function CompanyRegister({
   const saveAction = () => {
     if (disabled) return;
     if (!popup || popup.type === "note") return;
-    setDrivers((prev) => {
-      const updatedDrivers = prev.map((driver, idx) => {
-        if (idx !== popup.driverIndex) return driver;
-        const updatedDays = driver.daysData.map((day, dIdx) => {
-          if (dIdx !== popup.dayIndex) return day;
-          const newAction: Action = {
-            type: popup.type,
-            reason: popup.reason,
-            amount: Number(popup.amount) || 0,
-          };
-          const updatedActions = [...day.actions, newAction];
-          return { ...day, actions: updatedActions };
-        });
-        return { ...driver, daysData: updatedDays };
-      });
-      return updatedDrivers;
-    });
+    setDrivers((prev) =>
+      prev.map((driver, idx) =>
+        idx !== popup.driverIndex
+          ? driver
+          : {
+              ...driver,
+              daysData: driver.daysData.map((day, dIdx) =>
+                dIdx !== popup.dayIndex
+                  ? day
+                  : {
+                      ...day,
+                      actions: [
+                        ...day.actions,
+                        {
+                          type: popup.type,
+                          reason: popup.reason,
+                          amount: Number(popup.amount) || 0,
+                        },
+                      ],
+                    },
+              ),
+            },
+      ),
+    );
     setPopup(null);
   };
 
   const saveNote = () => {
     if (disabled) return;
     if (!popup || popup.type !== "note") return;
-    setDrivers((prev) => {
-      const updatedDrivers = prev.map((driver, idx) => {
-        if (idx !== popup.driverIndex) return driver;
-        const updatedDays = driver.daysData.map((day, dIdx) => {
-          if (dIdx !== popup.dayIndex) return day;
-          return { ...day, note: popup.noteText || "" };
-        });
-        return { ...driver, daysData: updatedDays };
-      });
-      return updatedDrivers;
-    });
+    setDrivers((prev) =>
+      prev.map((driver, idx) =>
+        idx !== popup.driverIndex
+          ? driver
+          : {
+              ...driver,
+              daysData: driver.daysData.map((day, dIdx) =>
+                dIdx !== popup.dayIndex
+                  ? day
+                  : { ...day, note: popup.noteText || "" },
+              ),
+            },
+      ),
+    );
     setPopup(null);
   };
 
@@ -264,13 +278,11 @@ function CompanyRegister({
         )}
       </h3>
 
-      {/* شريط الإجماليات */}
       <div className="bg-white p-3 rounded-xl shadow-sm mb-6 flex gap-6 font-semibold text-gray-800">
         <span>إجمالي الأيام: {grandTotals.totalDays}</span>
         <span>صافي المبلغ: {grandTotals.totalMoney} ج</span>
       </div>
 
-      {/* نموذج إضافة سائق جديد */}
       <div className="flex flex-wrap gap-3 mb-6">
         <input
           type="text"
@@ -297,7 +309,6 @@ function CompanyRegister({
         </button>
       </div>
 
-      {/* الجدول */}
       <div className="overflow-x-auto rounded-xl shadow-sm">
         <table className="w-full border-collapse bg-white min-w-[1400px]">
           <thead>
@@ -354,11 +365,8 @@ function CompanyRegister({
                       className="border border-gray-200 p-2 align-top bg-white"
                     >
                       <div className="flex flex-col gap-1.5">
-                        {/* أزرار الحضور والانصراف */}
                         <button
-                          className={`border-none text-white py-1 px-0 rounded text-xs font-medium transition-opacity ${
-                            day.checkin ? "bg-green-600" : "bg-red-600"
-                          } ${disabled ? "opacity-50 cursor-not-allowed" : ""}`}
+                          className={`border-none text-white py-1 px-0 rounded text-xs font-medium transition-opacity ${day.checkin ? "bg-green-600" : "bg-red-600"} ${disabled ? "opacity-50 cursor-not-allowed" : ""}`}
                           onClick={() =>
                             toggleCheck(driverIndex, dayIndex, "checkin")
                           }
@@ -367,9 +375,7 @@ function CompanyRegister({
                           ذهاب
                         </button>
                         <button
-                          className={`border-none text-white py-1 px-0 rounded text-xs font-medium transition-opacity ${
-                            day.checkout ? "bg-green-600" : "bg-red-600"
-                          } ${disabled ? "opacity-50 cursor-not-allowed" : ""}`}
+                          className={`border-none text-white py-1 px-0 rounded text-xs font-medium transition-opacity ${day.checkout ? "bg-green-600" : "bg-red-600"} ${disabled ? "opacity-50 cursor-not-allowed" : ""}`}
                           onClick={() =>
                             toggleCheck(driverIndex, dayIndex, "checkout")
                           }
@@ -378,12 +384,9 @@ function CompanyRegister({
                           عودة
                         </button>
 
-                        {/* أزرار الإجراءات */}
                         <div className="flex flex-wrap gap-1 mt-1">
                           <button
-                            className={`border-none bg-blue-500 text-white px-2 py-0.5 rounded text-xs font-medium flex-1 ${
-                              disabled ? "opacity-50 cursor-not-allowed" : ""
-                            }`}
+                            className={`border-none bg-blue-500 text-white px-2 py-0.5 rounded text-xs font-medium flex-1 ${disabled ? "opacity-50 cursor-not-allowed" : ""}`}
                             onClick={() =>
                               openPopup(driverIndex, dayIndex, "extra")
                             }
@@ -392,9 +395,7 @@ function CompanyRegister({
                             إضافي
                           </button>
                           <button
-                            className={`border-none bg-blue-500 text-white px-2 py-0.5 rounded text-xs font-medium flex-1 ${
-                              disabled ? "opacity-50 cursor-not-allowed" : ""
-                            }`}
+                            className={`border-none bg-blue-500 text-white px-2 py-0.5 rounded text-xs font-medium flex-1 ${disabled ? "opacity-50 cursor-not-allowed" : ""}`}
                             onClick={() =>
                               openPopup(driverIndex, dayIndex, "deduction")
                             }
@@ -403,9 +404,7 @@ function CompanyRegister({
                             خصم
                           </button>
                           <button
-                            className={`border-none bg-blue-500 text-white px-2 py-0.5 rounded text-xs font-medium flex-1 ${
-                              disabled ? "opacity-50 cursor-not-allowed" : ""
-                            }`}
+                            className={`border-none bg-blue-500 text-white px-2 py-0.5 rounded text-xs font-medium flex-1 ${disabled ? "opacity-50 cursor-not-allowed" : ""}`}
                             onClick={() =>
                               openPopup(driverIndex, dayIndex, "advance")
                             }
@@ -414,9 +413,7 @@ function CompanyRegister({
                             سلفة
                           </button>
                           <button
-                            className={`border-none bg-blue-500 text-white px-2 py-0.5 rounded text-xs font-medium flex-1 ${
-                              disabled ? "opacity-50 cursor-not-allowed" : ""
-                            }`}
+                            className={`border-none bg-blue-500 text-white px-2 py-0.5 rounded text-xs font-medium flex-1 ${disabled ? "opacity-50 cursor-not-allowed" : ""}`}
                             onClick={() =>
                               openPopup(driverIndex, dayIndex, "cover")
                             }
@@ -425,9 +422,7 @@ function CompanyRegister({
                             تغطية
                           </button>
                           <button
-                            className={`border-none bg-gray-400 text-white px-2 py-0.5 rounded text-xs font-medium flex-1 ${
-                              disabled ? "opacity-50 cursor-not-allowed" : ""
-                            }`}
+                            className={`border-none bg-gray-400 text-white px-2 py-0.5 rounded text-xs font-medium flex-1 ${disabled ? "opacity-50 cursor-not-allowed" : ""}`}
                             onClick={() =>
                               openPopup(driverIndex, dayIndex, "note")
                             }
@@ -437,7 +432,6 @@ function CompanyRegister({
                           </button>
                         </div>
 
-                        {/* عرض الإجراءات المسجلة */}
                         {day.actions.map((a, i) => (
                           <div
                             key={i}
@@ -453,14 +447,12 @@ function CompanyRegister({
                           </div>
                         ))}
 
-                        {/* عرض الملاحظة إن وجدت */}
                         {day.note && (
                           <div className="text-xs px-1.5 py-1 rounded mt-0.5 bg-gray-100 text-gray-700">
                             📌 ملاحظة: {day.note}
                           </div>
                         )}
 
-                        {/* قيمة اليوم */}
                         <div className="text-xs font-bold text-gray-800 mt-1">
                           اليوم = {calculateDayValue(day)}
                         </div>
@@ -468,7 +460,6 @@ function CompanyRegister({
                     </td>
                   ))}
 
-                  {/* عمود إجمالي السائق */}
                   <td className="border border-gray-200 p-2 align-top bg-white">
                     <div className="flex flex-col gap-1 text-sm font-semibold text-gray-800">
                       <div>أيام: {driverTotals.totalDays}</div>
@@ -476,14 +467,11 @@ function CompanyRegister({
                     </div>
                   </td>
 
-                  {/* زر حذف السائق */}
                   <td className="border border-gray-200 p-2 align-top bg-white">
                     <button
                       onClick={() => removeDriver(driverIndex)}
                       disabled={disabled}
-                      className={`border-none bg-red-500 text-white px-3 py-1 rounded text-xs font-medium ${
-                        disabled ? "opacity-50 cursor-not-allowed" : ""
-                      }`}
+                      className={`border-none bg-red-500 text-white px-3 py-1 rounded text-xs font-medium ${disabled ? "opacity-50 cursor-not-allowed" : ""}`}
                     >
                       حذف
                     </button>
@@ -518,7 +506,7 @@ function CompanyRegister({
         </table>
       </div>
 
-      {/* النوافذ المنبثقة */}
+      {/* popups */}
       {!disabled && popup?.type === "note" && (
         <div className="fixed inset-0 bg-black/50 flex justify-center items-center backdrop-blur-sm z-50">
           <div className="bg-white p-6 rounded-2xl w-80 shadow-2xl">
@@ -534,13 +522,13 @@ function CompanyRegister({
             <div className="flex gap-2.5">
               <button
                 onClick={saveNote}
-                className="flex-1 py-2.5 bg-emerald-500 text-white rounded-lg font-semibold cursor-pointer"
+                className="flex-1 py-2.5 bg-emerald-500 text-white rounded-lg font-semibold"
               >
                 حفظ
               </button>
               <button
                 onClick={() => setPopup(null)}
-                className="flex-1 py-2.5 bg-rose-500 text-white rounded-lg font-semibold cursor-pointer"
+                className="flex-1 py-2.5 bg-rose-500 text-white rounded-lg font-semibold"
               >
                 إلغاء
               </button>
@@ -572,13 +560,13 @@ function CompanyRegister({
             <div className="flex gap-2.5">
               <button
                 onClick={saveAction}
-                className="flex-1 py-2.5 bg-emerald-500 text-white rounded-lg font-semibold cursor-pointer"
+                className="flex-1 py-2.5 bg-emerald-500 text-white rounded-lg font-semibold"
               >
                 حفظ
               </button>
               <button
                 onClick={() => setPopup(null)}
-                className="flex-1 py-2.5 bg-rose-500 text-white rounded-lg font-semibold cursor-pointer"
+                className="flex-1 py-2.5 bg-rose-500 text-white rounded-lg font-semibold"
               >
                 إلغاء
               </button>
@@ -590,25 +578,29 @@ function CompanyRegister({
   );
 }
 
-// الصفحة الرئيسية
-export default function CompaniesPage() {
+// ===== الصفحة الرئيسية (CompaniesPage) =====
+export default function RegisterDays({role}: {role: string}) {
+  const API_BASE = process.env.NEXT_PUBLIC_API;
   const [selectedMonth, setSelectedMonth] = useState(new Date().getMonth() + 1);
   const [companies, setCompanies] = useState<Company[]>([]);
   const [filterActive, setFilterActive] = useState<
     "all" | "active" | "inactive"
   >("all");
   const [searchTerm, setSearchTerm] = useState("");
+  const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     const fetchCompanies = async () => {
+      setLoading(true);
       try {
         const response = await axios.get<{ companies: Company[] }>(
-          `${process.env.NEXT_PUBLIC_API}/api/companies/get-companies`,
+          `${API_BASE}/api/companies/get-companies`,
         );
-        // نستخدم القيم كما هي قادمة من API (isActive من قاعدة البيانات)
-        setCompanies(response.data.companies);
+        setCompanies(response.data.companies || []);
       } catch (error) {
-        console.error(error);
+        console.error("Failed to fetch companies", error);
+      } finally {
+        setLoading(false);
       }
     };
     fetchCompanies();
@@ -619,22 +611,24 @@ export default function CompaniesPage() {
     currentActive: boolean,
   ) => {
     try {
-      // نرسل التحديث إلى الخادم
-      await axios.put(
-        `${process.env.NEXT_PUBLIC_API}/api/companies/update-company/${companyId}`,
+      // نرسل القيمة المطلوبة للسيرفر (نفضّل الاعتماد على response من السيرفر)
+      const res = await axios.put(
+        `${API_BASE}/api/companies/update-company/${companyId}`,
         {
           isActive: !currentActive,
         },
       );
-      // بعد نجاح الطلب، نحدث الحالة محلياً
+
+      const updatedCompany: Company = res.data.company;
+
+      // نحدّث الشركة في الـ state اعتماداً على ما رجعه السيرفر
       setCompanies((prev) =>
-        prev.map((company) =>
-          company._id === companyId
-            ? { ...company, isActive: !currentActive }
-            : company,
+        prev.map((c) =>
+          c._id === companyId ? { ...c, isActive: updatedCompany.isActive } : c,
         ),
       );
-      console.log(companies);
+
+      console.log("Updated company from server:", updatedCompany);
     } catch (error) {
       console.error("فشل تحديث حالة الشركة", error);
     }
@@ -648,7 +642,6 @@ export default function CompaniesPage() {
           searchTerm.toLowerCase(),
         );
       if (!matchesSearch) return false;
-
       if (filterActive === "active") return company.isActive === true;
       if (filterActive === "inactive") return company.isActive === false;
       return true;
@@ -666,7 +659,6 @@ export default function CompaniesPage() {
           اضغط على اسم الشركة لعرض جدول الحضور والانصراف
         </p>
 
-        {/* شريط الفلاتر */}
         <div className="mb-6 flex flex-wrap gap-4 items-center">
           <div className="flex items-center gap-2">
             <label className="font-medium text-gray-700">الشهر:</label>
@@ -707,68 +699,65 @@ export default function CompaniesPage() {
           </div>
         </div>
 
-        {/* قائمة الشركات */}
         <div className="space-y-4">
-          {filteredCompanies.map((company) => (
-            <details
-              key={company._id}
-              className={`bg-white rounded-xl shadow-sm border border-gray-200 open:shadow-lg transition-all ${
-                !company.isActive ? "opacity-50 grayscale" : ""
-              }`}
-            >
-              <summary className="flex items-center justify-between p-5 cursor-pointer list-none">
-                <div className="flex items-center gap-3">
-                  <FaBuilding className="text-blue-500" />
-                  <div>
-                    <span className="font-bold text-gray-800">
-                      {company.Name}
-                    </span>
-                    {company.NameEN && (
-                      <span className="text-sm text-gray-500 mr-2">
-                        ({company.NameEN})
+          {loading ? (
+            <div className="text-center py-10 text-gray-500">
+              جارٍ التحميل...
+            </div>
+          ) : (
+            filteredCompanies.map((company) => (
+              <details
+                key={company._id}
+                className={`bg-white rounded-xl shadow-sm border border-gray-200 open:shadow-lg transition-all ${!company.isActive ? "opacity-50 grayscale" : ""}`}
+              >
+                <summary className="flex items-center justify-between p-5 cursor-pointer list-none">
+                  <div className="flex items-center gap-3">
+                    <FaBuilding className="text-blue-500" />
+                    <div>
+                      <span className="font-bold text-gray-800">
+                        {company.Name}
                       </span>
-                    )}
-                    <span
-                      className={`mr-3 text-xs px-2 py-0.5 rounded ${
-                        company.isActive
-                          ? "bg-green-100 text-green-700"
-                          : "bg-red-100 text-red-700"
-                      }`}
-                    >
-                      {company.isActive ? "نشط" : "غير نشط"}
-                    </span>
+                      {company.NameEN && (
+                        <span className="text-sm text-gray-500 mr-2">
+                          ({company.NameEN})
+                        </span>
+                      )}
+                      <span
+                        className={`mr-3 text-xs px-2 py-0.5 rounded ${company.isActive ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"}`}
+                      >
+                        {company.isActive ? "نشط" : "غير نشط"}
+                      </span>
+                    </div>
                   </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={(e) => {
-                      e.preventDefault();
-                      toggleCompanyActive(company._id, company.isActive);
-                    }}
-                    className={`flex items-center gap-1 px-3 py-1 rounded-lg text-sm font-medium transition-colors ${
-                      company.isActive
-                        ? "bg-green-100 text-green-700 hover:bg-green-200"
-                        : "bg-gray-200 text-gray-700 hover:bg-gray-300"
-                    }`}
-                  >
-                    {company.isActive ? <FaToggleOn /> : <FaToggleOff />}
-                    {company.isActive ? "إلغاء التفعيل" : "تفعيل"}
-                  </button>
-                  <FaChevronDown className="text-gray-400 transition-transform duration-200 group-open:rotate-180" />
-                </div>
-              </summary>
+                  <div className="flex items-center gap-2">
+                    {role === "admin" && (
+                      <button
+                        onClick={(e) => {
+                          e.preventDefault();
+                          toggleCompanyActive(company._id, company.isActive);
+                        }}
+                        className={`flex items-center gap-1 px-3 py-1 rounded-lg text-sm font-medium transition-colors ${company.isActive ? "bg-green-100 text-green-700 hover:bg-green-200" : "bg-gray-200 text-gray-700 hover:bg-gray-300"}`}
+                      >
+                        {company.isActive ? <FaToggleOn /> : <FaToggleOff />}
+                        {company.isActive ? "إلغاء التفعيل" : "تفعيل"}
+                      </button>
+                    )}
+                    <FaChevronDown className="text-gray-400 transition-transform duration-200 group-open:rotate-180" />
+                  </div>
+                </summary>
 
-              <div className="border-t border-gray-100">
-                <CompanyRegister
-                  companyName={company.Name}
-                  month={selectedMonth}
-                  disabled={!company.isActive}
-                />
-              </div>
-            </details>
-          ))}
+                <div className="border-t border-gray-100">
+                  <CompanyRegister
+                    companyName={company.Name}
+                    month={selectedMonth}
+                    disabled={!company.isActive}
+                  />
+                </div>
+              </details>
+            ))
+          )}
 
-          {filteredCompanies.length === 0 && (
+          {filteredCompanies.length === 0 && !loading && (
             <div className="text-center py-10 text-gray-500">
               لا توجد شركات تطابق معايير البحث
             </div>
